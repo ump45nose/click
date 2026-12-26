@@ -1325,6 +1325,54 @@ def test_missing_envvar_sequence(runner, envvar, expected):
     assert f"Error: Missing option {expected}." in result.output
 
 
+def test_missing_envvar_auto_prefix(runner):
+    """The error hint includes the variable derived from ``auto_envvar_prefix``."""
+    command = click.Command(
+        "cli",
+        params=[click.Option(["--port"], type=int, show_envvar=True, required=True)],
+    )
+    result = runner.invoke(command, [], auto_envvar_prefix="my-app")
+    assert result.exit_code == 2
+    assert "Error: Missing option '--port' (env var: 'MY_APP_PORT')." in result.output
+
+
+def test_invalid_value_error_hint_auto_prefix(runner):
+    """A bad value reported by an option names its auto-prefixed env var."""
+    command = click.Command(
+        "cli",
+        params=[click.Option(["--port"], type=int, show_envvar=True)],
+    )
+    result = runner.invoke(command, ["--port", "nope"], auto_envvar_prefix="MYAPP")
+    assert result.exit_code == 2
+    assert (
+        "Error: Invalid value for '--port' (env var: 'MYAPP_PORT'): 'nope'"
+        in result.output
+    )
+
+
+def test_error_hint_without_auto_prefix(runner):
+    """No env var is named when no auto env var prefix is available."""
+    option = click.Option(["--port"], show_envvar=True, required=True)
+    command = click.Command("cli", params=[option])
+    result = runner.invoke(command, [])
+    assert result.exit_code == 2
+    assert "Error: Missing option '--port'." in result.output
+    assert option.get_error_hint(None) == "'--port'"
+    explicit = click.Option(["--port"], envvar="PORT", show_envvar=True)
+    assert explicit.get_error_hint(None) == "'--port' (env var: 'PORT')"
+
+
+def test_error_hint_respects_allow_from_autoenv(runner):
+    """An option that disables auto env vars does not name the derived one."""
+    option = click.Option(
+        ["--port"], show_envvar=True, allow_from_autoenv=False, required=True
+    )
+    command = click.Command("cli", params=[option])
+    result = runner.invoke(command, [], auto_envvar_prefix="MYAPP")
+    assert result.exit_code == 2
+    assert "Error: Missing option '--port'." in result.output
+
+
 def test_case_insensitive_choice(runner):
     @click.command()
     @click.option("--foo", type=click.Choice(["Orange", "Apple"], case_sensitive=False))

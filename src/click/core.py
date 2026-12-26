@@ -3853,10 +3853,23 @@ class Option(Parameter):
             value = value()
         return value
 
+    def _get_envvar(self, ctx: Context | None) -> str | cabc.Sequence[str] | None:
+        envvar = self.envvar
+
+        if not envvar and (
+            self.allow_from_autoenv
+            and ctx is not None
+            and ctx.auto_envvar_prefix is not None
+            and self.name
+        ):
+            envvar = f"{ctx.auto_envvar_prefix}_{self.name.upper()}"
+
+        return envvar
+
     def get_error_hint(self, ctx: Context | None) -> str:
         result = super().get_error_hint(ctx)
-        if self.show_envvar and self.envvar:
-            envvars = [self.envvar] if isinstance(self.envvar, str) else self.envvar
+        if self.show_envvar and (envvar := self._get_envvar(ctx)):
+            envvars = [envvar] if isinstance(envvar, str) else envvar
             # An environment variable is allowed to feature a space or a comma on all
             # platforms, hence the quotes around each.
             var_str = ", ".join(f"'{var}'" for var in envvars)
@@ -4010,14 +4023,7 @@ class Option(Parameter):
         extra: types.OptionHelpExtra = {}
 
         if self.show_envvar:
-            envvar = self.envvar
-
-            if not envvar and (
-                self.allow_from_autoenv
-                and ctx.auto_envvar_prefix is not None
-                and self.name
-            ):
-                envvar = f"{ctx.auto_envvar_prefix}_{self.name.upper()}"
+            envvar = self._get_envvar(ctx)
 
             if envvar:
                 if isinstance(envvar, str):
